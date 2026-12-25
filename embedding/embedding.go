@@ -17,9 +17,6 @@ import (
 )
 
 // Embedder produces vectors from text.
-//
-// The signature matches go-sqlite-vector's Embedder, so an Embedder can also be
-// registered as the vector_embed SQL function.
 type Embedder interface {
 	Embed(ctx context.Context, text string) ([]float32, error)
 }

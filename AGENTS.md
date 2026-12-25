@@ -32,7 +32,7 @@ temporary directories, so they need no setup and no network, apart from
   keep an old code path working beside a new one.
 - **No secrets in configuration files.** Values are referenced as `${VAR}` and read
   from the environment. `config.expand` refuses to start on an unset reference.
-- **Minimum Go version is 1.25**, set by `github.com/modelcontextprotocol/go-sdk`.
+- **Minimum Go version is 1.26**, set by `go.mod` and `github.com/justintout/go-sqlite-vector`.
 
 ## Layout
 

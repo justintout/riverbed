@@ -35,7 +35,7 @@ require another service at run time.
 
 ## Requirements
 
-Go 1.25 or later to build. No other dependency is needed at run time.
+Go 1.26 or later to build. No other dependency is needed at run time.
 
 ## Quick start
 
