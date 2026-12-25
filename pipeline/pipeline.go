@@ -47,6 +47,9 @@ type Options struct {
 	Workers int
 	// MaxAttempts is how many times a recording is tried before it is failed.
 	MaxAttempts int
+	// RetryDelay is the initial wait before requeuing a failed attempt. Each
+	// retry doubles the wait.
+	RetryDelay time.Duration
 	// IdlePoll is how often a worker looks for work without being notified.
 	IdlePoll time.Duration
 	Logger   *slog.Logger
@@ -69,6 +72,7 @@ type Pipeline struct {
 const (
 	DefaultWorkers     = 2
 	DefaultMaxAttempts = 3
+	DefaultRetryDelay  = 2 * time.Second
 	DefaultIdlePoll    = 30 * time.Second
 )
 
@@ -85,6 +89,9 @@ func New(opts Options) (*Pipeline, error) {
 	}
 	if opts.MaxAttempts <= 0 {
 		opts.MaxAttempts = DefaultMaxAttempts
+	}
+	if opts.RetryDelay <= 0 {
+		opts.RetryDelay = DefaultRetryDelay
 	}
 	if opts.IdlePoll <= 0 {
 		opts.IdlePoll = DefaultIdlePoll
@@ -191,8 +198,19 @@ func (p *Pipeline) process(ctx context.Context, rec store.Recording) {
 			return
 		}
 		if rec.Attempts < p.opts.MaxAttempts {
+			delay := p.opts.RetryDelay << (rec.Attempts - 1)
 			log.Warn("processing failed, will retry",
-				"error", err, "attempt", rec.Attempts, "of", p.opts.MaxAttempts)
+				"error", err, "attempt", rec.Attempts, "of", p.opts.MaxAttempts, "retry_in", delay)
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				if err := p.opts.Store.Requeue(context.WithoutCancel(ctx), rec.ID); err != nil {
+					log.Error("requeue on shutdown", "error", err)
+				}
+				return
+			case <-timer.C:
+			}
 			if err := p.opts.Store.Requeue(ctx, rec.ID); err != nil {
 				log.Error("requeue after failure", "error", err)
 			}

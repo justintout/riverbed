@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -76,6 +77,9 @@ type Handler struct {
 func New(opts Options) (*Handler, error) {
 	if opts.Store == nil {
 		return nil, errors.New("ui: store is required")
+	}
+	if opts.Transcriber != nil && opts.Config.Audio.MaxBytes < 1 {
+		return nil, errors.New("ui: audio.max_bytes must be positive for voice input")
 	}
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
@@ -366,9 +370,13 @@ func (h *Handler) audio(w http.ResponseWriter, r *http.Request) {
 		h.storeError(w, "get audio", err)
 		return
 	}
-	if rec.AudioMIME != "" {
-		w.Header().Set("Content-Type", rec.AudioMIME)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	contentType := "application/octet-stream"
+	if mediaType, _, err := mime.ParseMediaType(rec.AudioMIME); err == nil && strings.HasPrefix(mediaType, "audio/") {
+		contentType = rec.AudioMIME
 	}
+	w.Header().Set("Content-Type", contentType)
 	// ServeContent answers range requests, which Safari needs to play audio.
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
@@ -418,7 +426,12 @@ func (h *Handler) voice(w http.ResponseWriter, r *http.Request) {
 	limit := h.opts.Config.Audio.MaxBytes
 	audio, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
-		fail(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("audio exceeds the %d byte limit", limit))
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			fail(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("audio exceeds the %d byte limit", limit))
+			return
+		}
+		fail(w, http.StatusBadRequest, "could not read audio")
 		return
 	}
 	if len(audio) == 0 {
@@ -430,7 +443,9 @@ func (h *Handler) voice(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "the recording has no Content-Type, so its format is unknown")
 		return
 	}
-	text, err := h.opts.Transcriber.Transcribe(r.Context(), bytes.NewReader(audio), contentType)
+	tctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	text, err := h.opts.Transcriber.Transcribe(tctx, bytes.NewReader(audio), contentType)
 	if err != nil {
 		h.log.Error("ui: transcribe", "error", err)
 		fail(w, http.StatusBadGateway, err.Error())

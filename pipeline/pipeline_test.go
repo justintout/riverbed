@@ -393,13 +393,19 @@ func TestAgentFailureRetriesThenFails(t *testing.T) {
 		}),
 		Agents:      map[string]agent.Agent{"shelley": a},
 		MaxAttempts: 2,
+		RetryDelay:  15 * time.Millisecond,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	id := insert(t, s, "a request")
+	started := time.Now()
 	rec := runOnce(t, p, s, id)
+
+	if time.Since(started) < 15*time.Millisecond {
+		t.Errorf("retries should wait before requeuing, elapsed %v", time.Since(started))
+	}
 
 	if rec.Status != store.StatusFailed {
 		t.Errorf("status = %q, want failed", rec.Status)

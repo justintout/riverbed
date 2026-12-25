@@ -462,3 +462,14 @@ func TestScaffoldGeneratesASecretKey(t *testing.T) {
 		t.Error("the key itself must not be written into the configuration")
 	}
 }
+
+func TestAudioMaxBytesRequiredForTranscription(t *testing.T) {
+	cfg := Default()
+	cfg.Webhook.Token = "x"
+	cfg.Audio.Retain = false
+	cfg.Audio.MaxBytes = 0
+	cfg.Transcription.Model = "whisper-1"
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "audio.max_bytes") {
+		t.Errorf("want an audio.max_bytes error when transcription is enabled, got %v", err)
+	}
+}

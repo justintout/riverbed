@@ -316,8 +316,10 @@ func (a *App) Serve(ctx context.Context) error {
 		Handler:           a.mux,
 		ReadHeaderTimeout: 15 * time.Second,
 		// Generous, because a recording carries audio over a home connection.
-		ReadTimeout:  5 * time.Minute,
-		WriteTimeout: 30 * time.Second,
+		// WriteTimeout is left unset so long-lived MCP SSE streams and slow
+		// voice transcriptions are not cut off mid-response.
+		ReadTimeout: 5 * time.Minute,
+		IdleTimeout: 2 * time.Minute,
 	}
 
 	errs := make(chan error, 2)

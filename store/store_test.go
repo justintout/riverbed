@@ -256,7 +256,7 @@ func TestKeywordSearchHandlesPunctuationAndOperators(t *testing.T) {
 	s := open(t, 0)
 	insert(t, s, "call the dentist about the crown", time.Now())
 	// Bare FTS5 syntax in speech must not produce an error.
-	for _, text := range []string{`dentist.`, `"dentist`, `dentist OR`, `NEAR(dentist)`, `dent`} {
+	for _, text := range []string{`dentist.`, `"dentist`, `"""`, `dentist ""`, `dentist OR`, `NEAR(dentist)`, `dent`} {
 		if _, err := s.Search(t.Context(), Query{Text: text}); err != nil {
 			t.Errorf("search %q: %v", text, err)
 		}

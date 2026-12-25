@@ -551,8 +551,8 @@ func (c *Config) Validate() error {
 		add("store.secret_key must be %d hexadecimal characters; generate one with \"riverbed key\"",
 			SecretKeyHexLength)
 	}
-	if c.Audio.Retain && c.Audio.MaxBytes < 1 {
-		add("audio.max_bytes must be positive when audio.retain is set")
+	if (c.Audio.Retain || c.Transcription.Enabled()) && c.Audio.MaxBytes < 1 {
+		add("audio.max_bytes must be positive when audio.retain or transcription is set")
 	}
 
 	if c.Embedding.Enabled() {

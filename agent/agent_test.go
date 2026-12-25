@@ -16,7 +16,7 @@ import (
 
 // lightTool is the tool offered in the provider tests.
 var lightTool = tool.Tool{
-	Name:        "home.turn_on",
+	Name:        "home__turn_on",
 	Server:      "home",
 	Bare:        "turn_on",
 	Description: "Turn a light on",
@@ -107,7 +107,7 @@ func TestClaudeRunsToolLoop(t *testing.T) {
 				"id":"msg_1","type":"message","role":"assistant","model":"test",
 				"content":[
 					{"type":"text","text":"Switching it on."},
-					{"type":"tool_use","id":"tu_1","name":"home.turn_on","input":{"entity":"light.kitchen"}}
+					{"type":"tool_use","id":"tu_1","name":"home__turn_on","input":{"entity":"light.kitchen"}}
 				],
 				"stop_reason":"tool_use",
 				"usage":{"input_tokens":20,"output_tokens":10}
@@ -142,7 +142,7 @@ func TestClaudeRunsToolLoop(t *testing.T) {
 	if res.Text != "Kitchen light is on." {
 		t.Errorf("text = %q", res.Text)
 	}
-	if len(seen) != 1 || !strings.Contains(seen[0], "home.turn_on") || !strings.Contains(seen[0], "light.kitchen") {
+	if len(seen) != 1 || !strings.Contains(seen[0], "home__turn_on") || !strings.Contains(seen[0], "light.kitchen") {
 		t.Errorf("tool invocations = %v", seen)
 	}
 	if len(res.Calls) != 1 {
@@ -165,7 +165,7 @@ func TestClaudeRunsToolLoop(t *testing.T) {
 	if len(tools) != 1 {
 		t.Fatalf("tools sent = %v", requests[0]["tools"])
 	}
-	if name := tools[0].(map[string]any)["name"]; name != "home.turn_on" {
+	if name := tools[0].(map[string]any)["name"]; name != "home__turn_on" {
 		t.Errorf("tool name sent = %v", name)
 	}
 	messages, _ := requests[1]["messages"].([]any)
@@ -186,7 +186,7 @@ func TestClaudeStopsAfterMaxTurns(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
 			"id":"m","type":"message","role":"assistant","model":"t",
-			"content":[{"type":"tool_use","id":"tu","name":"home.turn_on","input":{"entity":"light.x"}}],
+			"content":[{"type":"tool_use","id":"tu","name":"home__turn_on","input":{"entity":"light.x"}}],
 			"stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1}
 		}`))
 	}))
@@ -241,7 +241,7 @@ func TestOpenAIRunsToolLoop(t *testing.T) {
 				"choices":[{"index":0,"finish_reason":"tool_calls","message":{
 					"role":"assistant","content":"",
 					"tool_calls":[{"id":"tc_1","type":"function","function":{
-						"name":"home.turn_on","arguments":"{\"entity\":\"light.kitchen\"}"}}]
+						"name":"home__turn_on","arguments":"{\"entity\":\"light.kitchen\"}"}}]
 				}}],
 				"usage":{"prompt_tokens":20,"completion_tokens":10}
 			}`))
@@ -287,7 +287,7 @@ func TestOpenAIRunsToolLoop(t *testing.T) {
 		t.Fatalf("tools sent = %v", requests[0]["tools"])
 	}
 	fn := tools[0].(map[string]any)["function"].(map[string]any)
-	if fn["name"] != "home.turn_on" {
+	if fn["name"] != "home__turn_on" {
 		t.Errorf("function name = %v", fn["name"])
 	}
 	if fn["parameters"] == nil {
@@ -341,7 +341,7 @@ func TestGeminiRunsToolLoop(t *testing.T) {
 		if len(requests) == 1 {
 			_, _ = w.Write([]byte(`{
 				"candidates":[{"content":{"role":"model","parts":[
-					{"functionCall":{"name":"home.turn_on","args":{"entity":"light.kitchen"}}}
+					{"functionCall":{"name":"home__turn_on","args":{"entity":"light.kitchen"}}}
 				]},"finishReason":"STOP"}],
 				"usageMetadata":{"promptTokenCount":20,"candidatesTokenCount":10}
 			}`))
@@ -389,7 +389,7 @@ func TestGeminiRunsToolLoop(t *testing.T) {
 	if !strings.Contains(encoded, "functionResponse") {
 		t.Error("the second request must carry the function response")
 	}
-	if !strings.Contains(string(mustJSON(t, requests[0])), "home.turn_on") {
+	if !strings.Contains(string(mustJSON(t, requests[0])), "home__turn_on") {
 		t.Error("the tool must be declared")
 	}
 }
@@ -488,7 +488,7 @@ func TestHTTPAgentRejectsEmptyReply(t *testing.T) {
 // --- shared helpers ---
 
 func TestInvokeWithoutTools(t *testing.T) {
-	call, text := invoke(t.Context(), Request{}, "home.turn_on", map[string]any{"entity": "x"})
+	call, text := invoke(t.Context(), Request{}, "home__turn_on", map[string]any{"entity": "x"})
 	if !call.IsError {
 		t.Error("calling a tool with no invoker must be an error")
 	}
@@ -504,7 +504,7 @@ func TestInvokeRecordsToolFailure(t *testing.T) {
 	req := Request{Invoke: func(context.Context, string, map[string]any) (tool.Result, error) {
 		return tool.Result{}, fmt.Errorf("server unreachable")
 	}}
-	call, text := invoke(t.Context(), req, "home.turn_on", nil)
+	call, text := invoke(t.Context(), req, "home__turn_on", nil)
 	if !call.IsError || !strings.Contains(call.Result, "unreachable") {
 		t.Errorf("call = %+v", call)
 	}

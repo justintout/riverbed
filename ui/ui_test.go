@@ -184,6 +184,22 @@ func TestAudioSupportsRanges(t *testing.T) {
 	if rec.Code != http.StatusPartialContent || rec.Body.String() != "234" {
 		t.Fatalf("got %d %q, want 206 \"234\"", rec.Code, rec.Body)
 	}
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("audio should set nosniff, got %q", rec.Header().Get("X-Content-Type-Options"))
+	}
+
+	// A non-audio MIME stored on a recording must not be served inline as HTML.
+	badID, err := s.Insert(t.Context(), store.NewRecording{
+		Source: store.SourceIndex, Client: "device", RecordedAt: time.Now(), Transcription: "y",
+		AudioMIME: "text/html", Audio: []byte("<script>alert(1)</script>"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := do(h, "GET", "/api/notes/"+strconv.FormatInt(badID, 10)+"/audio", "")
+	if got := bad.Header().Get("Content-Type"); got != "application/octet-stream" {
+		t.Errorf("non-audio MIME should be downgraded to application/octet-stream, got %q", got)
+	}
 }
 
 func TestConfigEditing(t *testing.T) {

@@ -77,7 +77,7 @@ func TestToolsAndCall(t *testing.T) {
 		t.Fatalf("want 1 tool, got %d", len(tools))
 	}
 	if tools[0].Name != "home__turn_on" {
-		t.Errorf("name = %q, want home.turn_on", tools[0].Name)
+		t.Errorf("name = %q, want home__turn_on", tools[0].Name)
 	}
 	if tools[0].Server != "home" || tools[0].Bare != "turn_on" {
 		t.Errorf("server/bare = %q/%q", tools[0].Server, tools[0].Bare)

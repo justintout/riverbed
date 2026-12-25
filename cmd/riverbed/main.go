@@ -300,6 +300,7 @@ func authorize(args []string) error {
 	reset := fs.Bool("reset", false, "discard the stored token before authorizing")
 	resetClient := fs.Bool("reset-client", false,
 		"also discard the stored client registration, so a new client is registered")
+	listen := fs.String("listen", "", "local address for the OAuth callback listener (default: port from server.base_url)")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: riverbed auth [flags] <mcp-server-name>")
 		fs.PrintDefaults()
@@ -338,7 +339,7 @@ func authorize(args []string) error {
 
 	// The redirect listener has to match the configured base URL, because that
 	// is the redirect the authorization server was registered with.
-	prompter, err := tool.LocalPrompter(cfg.Server.BaseURL, func(url string) {
+	prompter, err := tool.LocalPrompter(cfg.Server.BaseURL, *listen, func(url string) {
 		fmt.Println("Open this URL to authorize Riverbed:")
 		fmt.Println()
 		fmt.Println("   ", url)
@@ -437,7 +438,7 @@ func migrate(args []string) error {
 		return err
 	}
 
-	cfg, logger, err := c.load()
+	cfg, _, err := c.load()
 	if err != nil {
 		return err
 	}
@@ -445,13 +446,16 @@ func migrate(args []string) error {
 	ctx, stop := signalContext()
 	defer stop()
 
-	app, err := riverbed.Open(ctx, riverbed.OpenOptions{
-		Config: cfg, Version: version, Logger: logger,
+	db, err := store.Open(ctx, store.Options{
+		Path:     cfg.Store.Path,
+		PoolSize: cfg.Store.PoolSize,
 	})
 	if err != nil {
 		return err
 	}
-	defer app.Close()
+	if err := db.Close(); err != nil {
+		return err
+	}
 
 	fmt.Printf("Database %s is ready.\n", cfg.Store.Path)
 	return nil

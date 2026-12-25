@@ -294,20 +294,25 @@ func (p *persistingSource) Token() (*oauth2.Token, error) {
 // and prints the authorization URL. It suits the "riverbed auth" command, where
 // a person is present but the host may have no browser.
 //
-// The listener address must match the redirect URL the server was configured
-// with, which is why the port is taken from that URL.
-func LocalPrompter(redirectBase string, present func(url string)) (Prompter, error) {
-	u, err := url.Parse(redirectBase)
-	if err != nil {
-		return nil, fmt.Errorf("tool: unreadable base URL %q: %w", redirectBase, err)
-	}
-	port := u.Port()
-	if port == "" {
-		if u.Scheme == "https" {
-			port = "443"
-		} else {
-			port = "80"
+// When listenAddr is empty, the listener binds the port taken from
+// redirectBase. Pass an explicit listenAddr when running behind a reverse proxy
+// that terminates TLS and forwards the redirect path.
+func LocalPrompter(redirectBase, listenAddr string, present func(url string)) (Prompter, error) {
+	addr := listenAddr
+	if addr == "" {
+		u, err := url.Parse(redirectBase)
+		if err != nil {
+			return nil, fmt.Errorf("tool: unreadable base URL %q: %w", redirectBase, err)
 		}
+		port := u.Port()
+		if port == "" {
+			if u.Scheme == "https" {
+				port = "443"
+			} else {
+				port = "80"
+			}
+		}
+		addr = ":" + port
 	}
 
 	return func(ctx context.Context, server string, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
@@ -329,9 +334,9 @@ func LocalPrompter(redirectBase string, present func(url string)) (Prompter, err
 			done <- callback{code: q.Get("code"), state: q.Get("state"), iss: q.Get("iss")}
 		})
 
-		listener, err := net.Listen("tcp", ":"+port)
+		listener, err := net.Listen("tcp", addr)
 		if err != nil {
-			return nil, fmt.Errorf("listen for the oauth redirect on port %s: %w", port, err)
+			return nil, fmt.Errorf("listen for the oauth redirect on %s: %w", addr, err)
 		}
 		srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 		go func() { _ = srv.Serve(listener) }()

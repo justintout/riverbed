@@ -111,6 +111,8 @@
   .compose textarea:focus-visible { outline: none; }
   .compose .row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .5rem; }
   .compose .hint { font-size: var(--t-xs); color: var(--ink-2); }
+  .compose .voice-error { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; font-size: var(--t-xs); }
+  .compose .voice-error:empty { display: none; }
 
   /* Filters */
   .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .5rem; }
@@ -308,11 +310,29 @@ logoutButton.addEventListener("click", async () => {
 });
 
 // recorder returns a button that records a voice note and sends it to be
-// transcribed and stored.
-function recorder() {
+// transcribed and stored. Upload errors stay inline so the audio can be retried.
+function recorder(errorBox) {
   let media = null;
+  const upload = async (audio) => {
+    button.disabled = true;
+    button.textContent = "Transcribing";
+    errorBox.replaceChildren();
+    try {
+      await api("notes/voice", { method: "POST", audio });
+      route();
+    } catch (err) {
+      if (err instanceof AuthError) return login();
+      button.disabled = false;
+      button.textContent = "Record";
+      errorBox.replaceChildren(
+        h("span", { class: "error" }, err.message),
+        h("button", { type: "button", onclick: () => upload(audio) }, "Retry"),
+      );
+    }
+  };
   const button = h("button", { type: "button", onclick: async () => {
     if (media) return media.stop();
+    errorBox.replaceChildren();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const chunks = [];
@@ -320,19 +340,26 @@ function recorder() {
       // and the upload would have no Content-Type.
       const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]
         .find((t) => MediaRecorder.isTypeSupported(t));
-      if (!mimeType) throw new Error("This browser cannot record in a format Riverbed can transcribe.");
+      if (!mimeType) {
+        stream.getTracks().forEach((t) => t.stop());
+        throw new Error("This browser cannot record in a format Riverbed can transcribe.");
+      }
       media = new MediaRecorder(stream, { mimeType });
       media.addEventListener("dataavailable", (e) => chunks.push(e.data));
       media.addEventListener("stop", async () => {
         stream.getTracks().forEach((t) => t.stop());
-        button.disabled = true;
-        button.textContent = "Transcribing";
         const audio = new Blob(chunks, { type: media.mimeType || mimeType });
-        await act(api("notes/voice", { method: "POST", audio }));
+        media = null;
+        await upload(audio);
       });
       media.start();
       button.textContent = "Stop";
-    } catch (err) { fail(err); }
+    } catch (err) {
+      media = null;
+      button.disabled = false;
+      button.textContent = "Record";
+      errorBox.replaceChildren(h("span", { class: "error" }, err.message));
+    }
   } }, "Record");
   return button;
 }
@@ -343,6 +370,7 @@ async function list(params) {
   const searching = Boolean(params.get("q"));
 
   const area = h("textarea", { id: "compose", rows: 2, placeholder: "Add a note", "aria-label": "Add a note" });
+  const voiceError = h("div", { class: "voice-error", role: "alert" });
   const compose = h("form", { class: "compose", onsubmit: async (e) => {
     e.preventDefault();
     try {
@@ -351,7 +379,8 @@ async function list(params) {
     } catch (err) { fail(err); }
   } }, area, h("div", { class: "row" },
     h("span", { class: "hint" }, "Typed notes are routed like spoken ones."),
-    h("span", {}, status.voice_model && navigator.mediaDevices ? recorder() : null, " ", h("button", { class: "primary" }, "Add note"))));
+    h("span", {}, status.voice_model && navigator.mediaDevices ? recorder(voiceError) : null, " ", h("button", { class: "primary" }, "Add note"))),
+    voiceError);
 
   const select = (name, label, values) => h("select", { id: name, name, "aria-label": label },
     h("option", { value: "" }, label),
@@ -364,7 +393,7 @@ async function list(params) {
   } },
     h("input", { id: "q", class: "wide", type: "search", name: "q", placeholder: "Search by wording or meaning", "aria-label": "Search", value: params.get("q") || "" }),
     select("status", "Any status", ["pending", "running", "done", "failed"].map((s) => [s, s])),
-    select("route", "Any route", [status.router.default, ...status.router.rules.map((r) => r.agent)]
+    select("route", "Any route", [status.router.default, ...status.router.rules.map((r) => r.agent), ...status.agents.map((a) => a.name)]
       .filter((v, i, a) => a.indexOf(v) === i).map((r) => [r, r])),
     select("since_days", "Any time", [["1", "Past day"], ["7", "Past week"], ["30", "Past month"]]),
     h("input", { id: "tag", type: "text", name: "tag", placeholder: "Tag", "aria-label": "Tag", value: params.get("tag") || "" }),

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/justintout/riverbed/config"
@@ -135,7 +136,7 @@ func (o Options) timeout() time.Duration {
 // model as text so it can explain or retry, rather than ending the turn.
 func invoke(ctx context.Context, req Request, name string, args map[string]any) (Call, string) {
 	call := Call{Name: name, StartedAt: time.Now()}
-	if server, bare, ok := cut(name); ok {
+	if server, bare, ok := strings.Cut(name, tool.NameSeparator); ok {
 		call.Server, call.Tool = server, bare
 	} else {
 		call.Tool = name
@@ -161,13 +162,4 @@ func invoke(ctx context.Context, req Request, name string, args map[string]any) 
 	call.IsError = res.IsError
 	call.Result = res.Text
 	return call, res.Text
-}
-
-func cut(name string) (server, bare string, ok bool) {
-	for i := 0; i < len(name); i++ {
-		if name[i] == '.' {
-			return name[:i], name[i+1:], true
-		}
-	}
-	return "", "", false
 }

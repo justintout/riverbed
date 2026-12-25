@@ -73,4 +73,17 @@ func TestVoiceNoteRecordsItsSource(t *testing.T) {
 	if rec.AudioBytes != int64(len("opus bytes")) {
 		t.Fatalf("a voice note should keep its audio when audio.retain is set: %d bytes", rec.AudioBytes)
 	}
+
+	cfg.Audio.MaxBytes = 4
+	small, err := New(Options{Store: s, Config: cfg, Transcriber: fakeTranscriber{text: "ok"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := httptest.NewRequest("POST", "/api/notes/voice", strings.NewReader("too many bytes"))
+	big.Header.Set("Content-Type", "audio/mp4")
+	w := httptest.NewRecorder()
+	small.ServeHTTP(w, big)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized voice upload: got %d, want 413", w.Code)
+	}
 }

@@ -9,7 +9,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/justintout/riverbed"
+	"github.com/justintout/riverbed/agent"
+	"github.com/justintout/riverbed/embedding"
+	"github.com/justintout/riverbed/pipeline"
 	"github.com/justintout/riverbed/route"
 )
 
@@ -47,15 +49,45 @@ func routeCmd(args []string) error {
 	ctx, stop := signalContext()
 	defer stop()
 
-	app, err := riverbed.Open(ctx, riverbed.OpenOptions{
-		Config: cfg, Version: version, Logger: logger,
+	var embedder embedding.Embedder
+	if cfg.Router.Semantic() {
+		model, err := embedding.Open(ctx, cfg.Embedding)
+		if err != nil {
+			return err
+		}
+		if model != nil {
+			if model.Close != nil {
+				defer model.Close()
+			}
+			embedder = model
+		}
+	}
+
+	agents := make(map[string]agent.Agent, len(cfg.Agents))
+	var classifier agent.Agent
+	for _, ac := range cfg.Agents {
+		if ac.Name == cfg.Router.Classifier {
+			built, err := agent.New(ac, logger)
+			if err != nil {
+				return err
+			}
+			classifier = built
+			agents[ac.Name] = built
+		} else {
+			agents[ac.Name] = nil
+		}
+	}
+
+	router, err := route.New(ctx, route.Options{
+		Config:     cfg.Router,
+		Classifier: classifier,
+		Targets:    pipeline.AgentNames(agents),
+		Embedder:   embedder,
+		Logger:     logger,
 	})
 	if err != nil {
 		return err
 	}
-	defer app.Close()
-
-	router := app.Router()
 
 	if fs.Arg(0) == "-" {
 		scanner := bufio.NewScanner(os.Stdin)

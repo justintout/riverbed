@@ -144,6 +144,10 @@ func (s *Store) Search(ctx context.Context, q Query) ([]Result, error) {
 
 // keywordRanking returns recording ids ordered by FTS5 relevance.
 func (s *Store) keywordRanking(conn *sqlite.Conn, q Query, limit int) ([]int64, error) {
+	expr := ftsQuery(q.Text)
+	if expr == "" {
+		return nil, nil
+	}
 	where, args := q.filters(3)
 	query := `SELECT r.id FROM recordings_fts f
 		JOIN recordings r ON r.id = f.rowid
@@ -152,7 +156,7 @@ func (s *Store) keywordRanking(conn *sqlite.Conn, q Query, limit int) ([]int64, 
 
 	ids := make([]int64, 0, limit)
 	err := sqlitex.ExecuteTransient(conn, query, &sqlitex.ExecOptions{
-		Args: append([]any{ftsQuery(q.Text), limit}, args...),
+		Args: append([]any{expr, limit}, args...),
 		ResultFunc: func(stmt *sqlite.Stmt) error {
 			ids = append(ids, stmt.ColumnInt64(0))
 			return nil
@@ -299,18 +303,17 @@ func (s *Store) attachTags(conn *sqlite.Conn, results []Result) ([]Result, error
 func ftsQuery(text string) string {
 	fields := strings.Fields(text)
 	terms := make([]string, 0, len(fields))
-	for i, f := range fields {
-		f = strings.Trim(f, `"`)
+	for _, f := range fields {
 		f = strings.ReplaceAll(f, `"`, "")
 		if f == "" {
 			continue
 		}
-		term := `"` + f + `"`
-		if i == len(fields)-1 {
-			term += "*"
-		}
-		terms = append(terms, term)
+		terms = append(terms, `"`+f+`"`)
 	}
+	if len(terms) == 0 {
+		return ""
+	}
+	terms[len(terms)-1] += "*"
 	return strings.Join(terms, " OR ")
 }
 
